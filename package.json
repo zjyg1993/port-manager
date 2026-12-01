@@ -1,0 +1,12 @@
+{
+  "name": "localhost-port-manager",
+  "version": "1.0.0",
+  "private": true,
+  "description": "跨机器可分发的本地端口扫描与自定义脚本管理工具",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
