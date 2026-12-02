@@ -1,7 +1,9 @@
-const state = { ports: [], configs: [], filter: '', localOnly: false, view: 'common', scanState: 'idle', hasScanned: false, selectedPorts: new Set() };
+const state = { ports: [], configs: [], filter: '', localOnly: false, view: 'common', scanState: 'idle', scanError: '', hasScanned: false, selectedPorts: new Set() };
 const $ = (selector) => document.querySelector(selector);
 const body = $('#ports-body');
 const toast = $('#toast');
+let actionPending = false;
+const actionDialog = $('#action-dialog');
 
 const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#icon-${name}"/></svg>`;
 
@@ -36,7 +38,7 @@ function renderSelection(visible) {
   const selectedCount = state.selectedPorts.size;
   $('#batch-bar').hidden = selectedCount === 0;
   $('#selected-count').textContent = selectedCount;
-  $('#batch-common').textContent = state.view === 'common' ? '移除到所有服务' : '添加到常用服务';
+  $('#batch-common').textContent = state.view === 'common' ? '移出常用服务' : '添加到常用服务';
   const selectAll = $('#select-all');
   selectAll.disabled = visible.length === 0;
   selectAll.checked = visible.length > 0 && visible.every((port) => state.selectedPorts.has(port.port));
@@ -70,42 +72,61 @@ function render() {
   $('#show-all').classList.toggle('active', !commonView);
   $('#show-all').setAttribute('aria-pressed', String(!commonView));
   const viewTitle = commonView ? '常用服务' : '所有服务';
-  $('#current-view').textContent = viewTitle;
   $('#list-title').textContent = viewTitle;
   const filtered = Boolean(state.filter.trim() || state.localOnly);
+  $('#clear-search').hidden = $('#search').value === '';
+  $('#scan-error').hidden = state.scanState !== 'error';
+  $('#scan-error-title').textContent = state.hasScanned ? '扫描失败，正在显示上次结果' : '无法读取本机端口';
+  $('#scan-error-detail').textContent = state.scanError;
   const total = commonView ? state.ports.filter(isCommonService).length : state.ports.length;
   $('#result-summary').textContent = state.hasScanned
-    ? `显示 ${visible.length} / ${total} 个服务`
+    ? (filtered ? `显示 ${visible.length} / ${total} 个服务` : `共 ${total} 个服务`)
     : state.scanState === 'error' ? '请刷新扫描重试' : '读取本机服务中…';
   renderSelection(visible);
-  const focusedCheckbox = body.contains(document.activeElement) ? document.activeElement.dataset.select : undefined;
+  const active = document.activeElement;
+  const focusedRow = active?.closest('#ports-body tr');
+  const focusedPort = focusedRow?.dataset.port;
+  const focusedControl = focusedRow ? [...focusedRow.querySelectorAll('a, button, input')].indexOf(active) : -1;
   body.replaceChildren(...visible.map((port) => {
     const row = document.createElement('tr');
     const scripts = port.scripts || {};
     const selected = state.selectedPorts.has(port.port);
+    const scopeLabel = port.scope === 'localhost' ? '回环绑定' : port.scope === 'all-interface' ? '非回环绑定' : '';
+    const name = escapeHtml(port.serviceName);
+    const portDetail = [scopeLabel, port.configured ? '已配置' : ''].filter(Boolean).join(' · ');
+    row.setAttribute('role', 'row');
+    row.dataset.port = port.port;
     row.classList.toggle('is-selected', selected);
     row.innerHTML = `
-      <td class="checkbox-cell"><label class="select-control"><input type="checkbox" data-select="${port.port}" aria-label="选择 ${port.port} 端口" title="选择服务" ${selected ? 'checked' : ''} /></label></td>
-      <td><span class="port-number">${port.port}</span></td>
-      <td><div class="service-name"><a class="service-link" href="http://localhost:${port.port}" target="_blank" rel="noopener noreferrer" title="打开 localhost:${port.port}"><span>${escapeHtml(port.serviceName)}</span>${icon('arrow')}</a>${port.configured ? '<span class="configured-dot" role="img" aria-label="已配置" title="已配置"></span>' : ''}</div></td>
-      <td><div class="process">${escapeHtml(port.processName)}</div><span class="pid">${port.pid ? `PID ${port.pid}` : '等待启动'}</span></td>
-      <td><span class="status ${port.running ? 'running' : 'stopped'}"><i></i>${port.running ? '运行中' : '未运行'}</span></td>
-      <td class="action-column"><div class="actions">
-        <button type="button" class="icon-action" data-action="start" aria-label="启动" title="启动" ${scripts.start ? '' : 'disabled'}>${icon('play')}</button>
-        <button type="button" class="icon-action" data-action="stop" aria-label="停止" title="停止" ${scripts.stop ? '' : 'disabled'}>${icon('stop')}</button>
-        <button type="button" class="icon-action" data-action="restart" aria-label="重启" title="重启" ${scripts.restart ? '' : 'disabled'}>${icon('refresh')}</button>
-        <button type="button" class="icon-action" data-config aria-label="${port.configured ? '编辑配置' : '配置服务'}" title="${port.configured ? '编辑配置' : '配置服务'}">${icon('settings')}</button></div>`;
-    row.querySelectorAll('[data-action]').forEach((button) => button.addEventListener('click', () => runAction(port, button.dataset.action, button)));
+      <td class="checkbox-cell" role="cell"><label class="select-control"><input type="checkbox" data-select="${port.port}" aria-label="选择 ${name}（端口 ${port.port}）" ${selected ? 'checked' : ''} /></label></td>
+      <td class="service-cell" role="cell">
+        <a class="service-link" href="http://localhost:${port.port}" target="_blank" rel="noopener noreferrer" title="在新标签页打开 localhost:${port.port}"><span>${name}</span>${icon('arrow')}</a>
+        ${port.note ? `<span class="service-note">${escapeHtml(port.note)}</span>` : ''}
+      </td>
+      <td class="port-cell" role="cell"><span class="port-number">${port.port}</span>${portDetail ? `<span class="row-detail">${portDetail}</span>` : ''}</td>
+      <td class="process-cell" role="cell"><span class="process">${escapeHtml(port.processName)}</span>${port.pid ? `<span class="row-detail pid">PID ${port.pid}</span>` : ''}</td>
+      <td class="status-cell" role="cell"><span class="status ${port.running ? 'running' : 'stopped'}"><i aria-hidden="true"></i>${port.running ? '运行中' : '未运行'}</span></td>
+      <td class="action-column" role="cell"><div class="actions">
+        <button type="button" class="icon-action" data-action="start" aria-label="启动 ${name}" title="启动" ${scripts.start && !actionPending ? '' : 'disabled'}>${icon('play')}<span class="mobile-only">启动</span></button>
+        <button type="button" class="icon-action" data-action="stop" aria-label="停止 ${name}" title="停止" ${scripts.stop && !actionPending ? '' : 'disabled'}>${icon('stop')}<span class="mobile-only">停止</span></button>
+        <button type="button" class="icon-action" data-action="restart" aria-label="重启 ${name}" title="重启" ${scripts.restart && !actionPending ? '' : 'disabled'}>${icon('refresh')}<span class="mobile-only">重启</span></button>
+        <button type="button" class="icon-action" data-config aria-label="${port.configured ? '编辑' : '添加'} ${name} 的配置" title="${port.configured ? '编辑配置' : '配置服务'}">${icon('settings')}<span class="mobile-only">配置</span></button>
+      </div></td>`;
+    row.querySelectorAll('[data-action]').forEach((button) => button.addEventListener('click', () => runAction(port, button.dataset.action)));
     row.querySelector('[data-config]').addEventListener('click', () => openConfig(port));
     return row;
   }));
-  if (focusedCheckbox) {
-    [...body.querySelectorAll('[data-select]')].find((input) => input.dataset.select === focusedCheckbox)?.focus({ preventScroll: true });
+  if (focusedControl >= 0) {
+    const control = body.querySelector(`[data-port="${focusedPort}"]`)?.querySelectorAll('a, button, input')[focusedControl];
+    (control && !control.disabled ? control : $('#search')).focus();
   }
   $('#empty').hidden = !state.hasScanned || visible.length !== 0;
   $('#empty-message').textContent = filtered
     ? '当前筛选下没有服务'
     : commonView ? '暂无常用服务' : '暂无服务';
+  $('#empty-detail').textContent = filtered
+    ? '可以换个关键词，或清除全部筛选。'
+    : commonView ? '在所有服务中勾选条目，即可添加到常用。' : '启动本机服务后，刷新扫描即可更新列表。';
   $('#clear-filters').hidden = !filtered && !commonView;
   $('#clear-filters').textContent = filtered ? '清除筛选' : '查看所有服务';
 }
@@ -152,6 +173,8 @@ async function scanAndRender() {
   $('#refresh-label').textContent = '扫描中…';
   status.dataset.state = state.scanState = 'loading';
   $('#last-scan').textContent = '正在扫描本机端口…';
+  $('#table-wrap').setAttribute('aria-busy', 'true');
+  $('#scan-error').hidden = true;
   if (!state.hasScanned) render();
   try {
     await loadServices(true);
@@ -162,13 +185,14 @@ async function scanAndRender() {
     return true;
   } catch (error) {
     status.dataset.state = state.scanState = 'error';
+    state.scanError = error.message;
     $('#last-scan').textContent = state.hasScanned ? '扫描失败，当前显示上次结果' : '扫描失败';
     render();
-    notify(error.message, true);
     return false;
   } finally {
     button.disabled = false;
     button.removeAttribute('aria-busy');
+    $('#table-wrap').removeAttribute('aria-busy');
     $('#refresh-label').textContent = '刷新扫描';
   }
 }
@@ -229,7 +253,8 @@ function showFormError(message) {
 
 async function deleteConfig() {
   const port = $('#form-port').value;
-  if (!confirm(`确定移除 ${port} 端口的脚本配置吗？`)) return;
+  if (!await confirmChange('移除服务配置', `端口 ${port} 的服务名称、备注和脚本配置将被移除。`, '移除配置', true)) return;
+  $('#form-error').hidden = true;
   try {
     await request(`/api/configs/${port}`, { method: 'DELETE' });
     $('#service-dialog').close();
@@ -243,9 +268,11 @@ async function updateCommon(ports, common) {
   button.disabled = true;
   try {
     await request('/api/configs/common', { method: 'PATCH', body: JSON.stringify({ ports, common }) });
+    const hadBatchFocus = $('#batch-bar').contains(document.activeElement) || document.activeElement === document.body;
     state.selectedPorts.clear();
     updateSelection();
-    notify(common ? '已添加到常用服务。' : '已移除到所有服务。');
+    if (hadBatchFocus) $('#search').focus();
+    notify(common ? '已添加到常用服务。' : '已移出常用服务。');
     await reloadConfigs();
   } catch (error) {
     const message = error.message === '未找到请求资源。'
@@ -257,25 +284,88 @@ async function updateCommon(ports, common) {
   }
 }
 
-async function runAction(port, action, button) {
-  const actionName = { start: '启动', stop: '停止', restart: '重启' }[action];
-  if (!confirm(`确定要执行“${port.serviceName}”的${actionName}脚本吗？`)) return;
-  const buttonIcon = button.innerHTML;
-  button.disabled = true;
-  button.setAttribute('aria-busy', 'true');
-  button.innerHTML = icon('refresh');
-  try {
-    const result = await request('/api/actions', { method: 'POST', body: JSON.stringify({ port: port.port, pid: port.pid, action }) });
-    const settled = result.ok ? await refreshUntilServiceSettles(port.port, action) : false;
-    $('#result-title').textContent = `${actionName}${result.ok ? '完成' : '失败'}`;
-    $('#result-note').textContent = `${port.serviceName} · 端口 ${port.port}`;
-    $('#result-output').textContent = `${result.output}${result.ok && !settled ? '\n\n服务仍在切换中，列表将在下次刷新时更新。' : ''}`;
-    $('#result-dialog').showModal();
-  } catch (error) { notify(error.message, true); }
-  finally { button.disabled = false; button.removeAttribute('aria-busy'); button.innerHTML = buttonIcon; }
+function confirmChange(title, message, label, isDestructive) {
+  if (actionDialog.open) return false;
+  const confirmButton = $('#action-confirm');
+  $('#action-title').textContent = title;
+  $('#action-message').textContent = message;
+  confirmButton.textContent = label;
+  confirmButton.classList.toggle('danger', isDestructive);
+  return new Promise((resolve) => {
+    const decide = (event) => {
+      event.preventDefault();
+      actionDialog.removeEventListener('submit', decide);
+      actionDialog.removeEventListener('cancel', decide);
+      const confirmed = event.submitter === confirmButton;
+      actionDialog.close();
+      resolve(confirmed);
+    };
+    actionDialog.addEventListener('submit', decide);
+    actionDialog.addEventListener('cancel', decide);
+    actionDialog.showModal();
+  });
 }
 
+async function runAction(port, action) {
+  if (actionPending) return;
+  const actionName = { start: '启动', stop: '停止', restart: '重启' }[action];
+  const message = `将执行“${port.serviceName}”（端口 ${port.port}）的${actionName}脚本。`;
+  if (!await confirmChange(`确认${actionName}服务`, message, `确认${actionName}`, action !== 'start')) return;
+
+  const feedback = $('#action-feedback');
+  const status = $('#action-status');
+  const viewResult = $('#view-result');
+  const service = `${port.serviceName} · 端口 ${port.port}`;
+  actionPending = true;
+  viewResult.hidden = true;
+  feedback.hidden = false;
+  feedback.classList.remove('error');
+  status.textContent = `${service} · 正在执行${actionName}脚本…`;
+  status.focus();
+  render();
+
+  let title = `${actionName}失败`;
+  let output;
+  let succeeded = false;
+  let settled = false;
+  try {
+    const result = await request('/api/actions', { method: 'POST', body: JSON.stringify({ port: port.port, pid: port.pid, action }) });
+    output = result.output || '脚本没有输出。';
+    if (result.ok) {
+      succeeded = true;
+      title = `${actionName}脚本执行成功`;
+      status.textContent = `${service} · 正在重新扫描，确认服务状态…`;
+      settled = await refreshUntilServiceSettles(port.port, action);
+    }
+  } catch (error) {
+    output = error.message;
+  } finally {
+    actionPending = false;
+    render();
+  }
+
+  feedback.classList.toggle('error', !succeeded);
+  const pendingState = succeeded && !settled ? '，尚未确认服务状态' : '';
+  status.textContent = `${service} · ${title}${pendingState}`;
+  $('#result-title').textContent = title;
+  $('#result-note').textContent = `${service}${pendingState}`;
+  $('#result-output').textContent = output;
+  viewResult.hidden = false;
+}
+
+$('#view-result').addEventListener('click', () => $('#result-dialog').showModal());
 $('#refresh').addEventListener('click', refresh);
+$('#retry-scan').addEventListener('click', () => {
+  $('#list-title').focus({ preventScroll: true });
+  refresh();
+});
+$('#clear-search').addEventListener('click', () => {
+  const search = $('#search');
+  search.value = '';
+  state.filter = '';
+  render();
+  search.focus();
+});
 $('#clear-filters').addEventListener('click', () => {
   if (!state.filter.trim() && !state.localOnly && state.view === 'common') {
     $('#show-all').click();
@@ -303,7 +393,11 @@ $('#select-all').addEventListener('change', (event) => {
   state.selectedPorts = new Set(event.target.checked ? visiblePorts().map((port) => port.port) : []);
   updateSelection();
 });
-$('#clear-selection').addEventListener('click', () => { state.selectedPorts.clear(); updateSelection(); });
+$('#clear-selection').addEventListener('click', () => {
+  state.selectedPorts.clear();
+  updateSelection();
+  $('#select-all').focus();
+});
 $('#batch-common').addEventListener('click', () => updateCommon([...state.selectedPorts], state.view === 'all'));
 $('#search').addEventListener('input', (event) => { state.filter = event.target.value; render(); });
 $('#localhost-only').addEventListener('change', (event) => { state.localOnly = event.target.checked; render(); });

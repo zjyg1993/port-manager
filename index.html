@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <title>Port Manager · 本地端口管理</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
@@ -17,32 +17,28 @@
       <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></symbol>
       <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6m2-13v7h-7"/></symbol>
       <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></symbol>
-      <symbol id="icon-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
       <symbol id="icon-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7V5Z"/></symbol>
       <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
       <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     </svg>
-    <header class="header">
-      <div class="header-content">
-        <div class="brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#icon-terminal"/></svg></span>Port Manager</div>
+    <a class="skip-link" href="#main">跳到服务列表</a>
+    <div class="workspace">
+      <aside class="sidebar" aria-label="Port Manager 导航">
+        <div class="brand">
+          <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#icon-terminal"/></svg></span>
+          <span>Port Manager<small>localhost</small></span>
+        </div>
         <nav class="service-nav" aria-label="服务视图">
           <button id="show-common" class="nav-button active" type="button" aria-pressed="true" aria-controls="service-panel"><svg class="icon" aria-hidden="true"><use href="#icon-star"/></svg>常用服务</button>
           <button id="show-all" class="nav-button" type="button" aria-pressed="false" aria-controls="service-panel"><svg class="icon" aria-hidden="true"><use href="#icon-ports"/></svg>所有服务</button>
         </nav>
-        <div id="scan-status" class="scan-status" data-state="idle" role="status"><span class="pulse" aria-hidden="true"></span><span id="last-scan">未扫描</span></div>
-      </div>
-    </header>
-    <main>
-      <div class="masthead">
-        <div class="workspace-heading">
-          <div>
-            <div class="workspace-path"><span>localhost</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron-right"/></svg><span id="current-view">常用服务</span></div>
-            <h1 class="page-heading">端口管理</h1>
-          </div>
+      </aside>
+      <main class="content" id="main" tabindex="-1">
+        <header class="workspace-heading">
+          <h1 class="page-heading">端口管理</h1>
           <button id="refresh" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg><span id="refresh-label">刷新扫描</span></button>
-        </div>
-      </div>
-      <div class="content">
+          <div id="scan-status" class="scan-status" data-state="idle" role="status"><span class="pulse" aria-hidden="true"></span><span id="last-scan">未扫描</span></div>
+        </header>
         <section class="summary" aria-label="端口概览">
           <div class="metric">
             <svg class="icon metric-icon" aria-hidden="true"><use href="#icon-ports"/></svg>
@@ -59,40 +55,72 @@
         </section>
         <section id="service-panel" class="panel" aria-labelledby="list-title">
           <div class="panel-heading">
-            <div><h2 id="list-title">常用服务</h2><p id="result-summary" aria-live="polite">读取本机服务中…</p></div>
-            <div class="panel-filters">
-              <label class="search"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg><input id="search" type="search" aria-label="搜索端口或服务" placeholder="搜索端口或服务" /></label>
-              <label class="switch-line"><input id="localhost-only" type="checkbox" /><span class="switch" aria-hidden="true"></span>仅回环绑定</label>
+            <div><h2 id="list-title" tabindex="-1">常用服务</h2><p id="result-summary" aria-live="polite">读取本机服务中…</p></div>
+            <div class="panel-filters" role="search" aria-label="筛选服务">
+              <div class="search"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg><input id="search" type="search" aria-label="搜索端口、服务、进程或地址" placeholder="搜索端口、服务或进程" /><button id="clear-search" class="search-clear" type="button" aria-label="清空搜索" hidden><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg></button></div>
+              <label class="switch-line"><input id="localhost-only" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>仅回环绑定</label>
             </div>
           </div>
-          <div class="table-wrap" tabindex="0" role="region" aria-label="服务列表">
-            <table>
-              <thead><tr><th class="select-column" scope="col"><label class="select-control"><input id="select-all" type="checkbox" aria-label="选择全部服务" title="选择全部服务" disabled /></label></th><th scope="col">端口</th><th scope="col">服务</th><th scope="col">进程</th><th scope="col">状态</th><th class="action-column" scope="col">操作</th></tr></thead>
-              <tbody id="ports-body"></tbody>
+          <div id="action-feedback" class="action-feedback" hidden>
+            <p id="action-status" role="status" tabindex="-1"></p>
+            <button id="view-result" class="button" type="button" hidden>查看执行结果</button>
+          </div>
+          <div id="scan-error" class="scan-error" hidden>
+            <div role="alert"><strong id="scan-error-title"></strong><p id="scan-error-detail"></p></div>
+            <button id="retry-scan" class="button" type="button">重新扫描</button>
+          </div>
+          <section id="batch-bar" class="batch-bar" aria-label="批量操作" hidden>
+            <span role="status">已选择 <strong id="selected-count">0</strong> 个服务</span><button id="clear-selection" class="text-button" type="button">取消选择</button><button id="batch-common" class="button primary" type="button">添加到常用服务</button>
+          </section>
+          <div id="table-wrap" class="table-wrap" role="region" aria-label="服务列表">
+            <table role="table" aria-labelledby="list-title">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th class="select-column" scope="col" role="columnheader"><label class="select-control"><input id="select-all" type="checkbox" aria-label="选择当前结果中的所有服务" disabled /><span class="mobile-only" aria-hidden="true">全选</span></label></th>
+                  <th scope="col" role="columnheader">服务</th>
+                  <th scope="col" role="columnheader">端口</th>
+                  <th scope="col" role="columnheader">进程</th>
+                  <th scope="col" role="columnheader">状态</th>
+                  <th scope="col" role="columnheader">操作</th>
+                </tr>
+              </thead>
+              <tbody id="ports-body" role="rowgroup"></tbody>
             </table>
           </div>
-          <div id="empty" class="empty" hidden><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-ports"/></svg></span><strong id="empty-message">当前筛选下没有服务</strong><button id="clear-filters" class="button" type="button">清除筛选</button></div>
+          <div id="empty" class="empty" hidden><span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-ports"/></svg></span><div><strong id="empty-message">当前筛选下没有服务</strong><p id="empty-detail"></p></div><button id="clear-filters" class="button" type="button">清除筛选</button></div>
         </section>
-        <section id="batch-bar" class="batch-bar" aria-label="批量操作" hidden>
-          <span>已选择 <strong id="selected-count">0</strong> 个服务</span><button id="clear-selection" class="text-button" type="button">取消选择</button><button id="batch-common" class="button primary" type="button">添加到常用服务</button>
-        </section>
-      </div>
-    </main>
+      </main>
+    </div>
 
-    <dialog id="service-dialog" class="dialog" aria-labelledby="dialog-title">
+    <dialog id="service-dialog" class="dialog sheet" aria-labelledby="dialog-title">
       <form id="service-form" method="dialog">
         <div class="dialog-heading"><div><h2 id="dialog-title">配置服务</h2><p>保存后可使用启动、停止和重启操作。</p></div><button class="icon-button" type="button" data-close aria-label="关闭配置"><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg></button></div>
-        <div class="field-row"><label>端口<input id="form-port" name="port" inputmode="numeric" required /></label><label>服务名称<input id="form-name" name="name" placeholder="例如：前端开发服务" /></label></div>
+        <div class="field-row"><label>端口<input id="form-port" name="port" inputmode="numeric" required /></label><label>服务名称<input id="form-name" name="name" autofocus placeholder="例如：前端开发服务" /></label></div>
         <label class="field">备注<textarea id="form-note" name="note" placeholder="例如：项目本地调试接口"></textarea></label>
-        <label class="field">开启脚本<textarea id="form-start" name="start" placeholder="例如：npm run dev"></textarea></label>
-        <label class="field">关闭脚本<textarea id="form-stop" name="stop" placeholder="例如：kill $SERVICE_PID"></textarea></label>
-        <label class="field">重启脚本<textarea id="form-restart" name="restart" placeholder="例如：npm run restart"></textarea></label>
-        <div class="hint">可用 <code>$PORT</code>、<code>$SERVICE_PID</code>。脚本使用 <code>/bin/sh</code> 执行。</div>
+        <fieldset class="script-fields">
+          <legend>服务脚本</legend>
+          <label class="field">启动脚本<textarea id="form-start" name="start" placeholder="例如：npm run dev"></textarea></label>
+          <label class="field">停止脚本<textarea id="form-stop" name="stop" placeholder="例如：kill $SERVICE_PID"></textarea></label>
+          <label class="field">重启脚本<textarea id="form-restart" name="restart" placeholder="例如：npm run restart"></textarea></label>
+          <div class="hint">可用 <code>$PORT</code>、<code>$SERVICE_PID</code>。脚本使用 <code>/bin/sh</code> 执行。</div>
+        </fieldset>
         <p id="form-error" class="form-error" role="alert" hidden></p>
         <div class="dialog-actions"><button id="delete-config" class="button danger-text" type="button" hidden>移除配置</button><button class="button" type="button" data-close>取消</button><button class="button primary" type="submit">保存配置</button></div>
       </form>
     </dialog>
-    <dialog id="result-dialog" class="dialog result-dialog" aria-labelledby="result-title">
+    <dialog id="action-dialog" class="dialog confirmation-dialog" aria-labelledby="action-title" aria-describedby="action-message">
+      <form method="dialog">
+        <div class="dialog-heading">
+          <div><h2 id="action-title"></h2><p id="action-message"></p></div>
+          <button class="icon-button" type="submit" value="cancel" aria-label="关闭确认"><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
+        </div>
+        <div class="dialog-actions">
+          <button class="button" type="submit" value="cancel" autofocus>取消</button>
+          <button id="action-confirm" class="button primary" type="submit" value="confirm"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="result-dialog" class="dialog sheet result-dialog" aria-labelledby="result-title">
       <div class="dialog-heading"><div><h2 id="result-title">执行结果</h2><p id="result-note"></p></div><button class="icon-button" type="button" data-result-close aria-label="关闭执行结果"><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg></button></div>
       <pre id="result-output" tabindex="0" aria-label="脚本输出"></pre>
       <div class="dialog-actions"><button class="button primary" type="button" data-result-close>完成</button></div>
