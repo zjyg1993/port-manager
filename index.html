@@ -17,44 +17,53 @@
       <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></symbol>
       <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6m2-13v7h-7"/></symbol>
       <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></symbol>
+      <symbol id="icon-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
       <symbol id="icon-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7V5Z"/></symbol>
       <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
       <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     </svg>
     <div class="shell">
-      <aside class="sidebar">
+      <header class="header">
         <div class="brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#icon-terminal"/></svg></span>Port Manager</div>
         <nav class="service-nav" aria-label="服务视图">
-          <p class="nav-label" aria-hidden="true">服务视图</p>
           <button id="show-common" class="nav-button active" type="button" aria-pressed="true" aria-controls="service-panel"><svg class="icon" aria-hidden="true"><use href="#icon-star"/></svg>常用服务</button>
           <button id="show-all" class="nav-button" type="button" aria-pressed="false" aria-controls="service-panel"><svg class="icon" aria-hidden="true"><use href="#icon-ports"/></svg>所有服务</button>
         </nav>
-      </aside>
-      <header class="header">
-        <div class="header-search">
-          <label class="search"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg><input id="search" type="search" aria-label="搜索端口或服务" placeholder="搜索端口或服务" /></label>
-          <div id="scan-status" class="scan-status" data-state="idle" role="status"><span class="pulse" aria-hidden="true"></span><span id="last-scan">未扫描</span></div>
-        </div>
-        <div class="workspace-bar">
-          <span class="host-label"><svg class="icon" aria-hidden="true"><use href="#icon-terminal"/></svg>localhost</span>
-          <button id="refresh" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg><span id="refresh-label">刷新扫描</span></button>
-        </div>
+        <div id="scan-status" class="scan-status" data-state="idle" role="status"><span class="pulse" aria-hidden="true"></span><span id="last-scan">未扫描</span></div>
       </header>
       <main class="content">
-        <h1 class="page-heading">端口管理</h1>
-        <dl class="summary" aria-label="端口概览">
-          <div class="metric"><dt>服务总数</dt><dd id="total-count">—</dd><svg class="icon metric-icon" aria-hidden="true"><use href="#icon-ports"/></svg></div>
-          <div class="metric"><dt>本机监听</dt><dd id="local-count">—</dd><svg class="icon metric-icon" aria-hidden="true"><use href="#icon-activity"/></svg></div>
-          <div class="metric"><dt>已配置服务</dt><dd id="configured-count">—</dd><svg class="icon metric-icon" aria-hidden="true"><use href="#icon-settings"/></svg></div>
-        </dl>
+        <div class="workspace-heading">
+          <div>
+            <div class="workspace-path"><span>localhost</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron-right"/></svg><span id="current-view">常用服务</span></div>
+            <h1 class="page-heading">端口管理</h1>
+          </div>
+          <button id="refresh" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg><span id="refresh-label">刷新扫描</span></button>
+        </div>
+        <section class="summary" aria-label="端口概览">
+          <div class="metric">
+            <svg class="icon metric-icon" aria-hidden="true"><use href="#icon-ports"/></svg>
+            <dl><dt>服务总数</dt><dd id="total-count">—</dd></dl>
+          </div>
+          <div class="metric">
+            <svg class="icon metric-icon" aria-hidden="true"><use href="#icon-activity"/></svg>
+            <dl><dt>本机监听</dt><dd id="local-count">—</dd></dl>
+          </div>
+          <div class="metric">
+            <svg class="icon metric-icon" aria-hidden="true"><use href="#icon-settings"/></svg>
+            <dl><dt>已配置服务</dt><dd id="configured-count">—</dd></dl>
+          </div>
+        </section>
         <section id="service-panel" class="panel" aria-labelledby="list-title">
           <div class="panel-heading">
             <div><h2 id="list-title">常用服务</h2><p id="result-summary" aria-live="polite">读取本机服务中…</p></div>
-            <label class="switch-line"><input id="localhost-only" type="checkbox" /><span class="switch" aria-hidden="true"></span>仅回环绑定</label>
+            <div class="panel-filters">
+              <label class="search"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg><input id="search" type="search" aria-label="搜索端口或服务" placeholder="搜索端口或服务" /></label>
+              <label class="switch-line"><input id="localhost-only" type="checkbox" /><span class="switch" aria-hidden="true"></span>仅回环绑定</label>
+            </div>
           </div>
           <div class="table-wrap" tabindex="0" role="region" aria-label="服务列表">
             <table>
-              <thead><tr><th class="select-column" scope="col"><label class="select-control"><input id="select-all" type="checkbox" aria-label="选择全部服务" title="选择全部服务" disabled /></label></th><th scope="col">端口</th><th scope="col">服务</th><th scope="col">进程</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+              <thead><tr><th class="select-column" scope="col"><label class="select-control"><input id="select-all" type="checkbox" aria-label="选择全部服务" title="选择全部服务" disabled /></label></th><th scope="col">端口</th><th scope="col">服务</th><th scope="col">进程</th><th scope="col">状态</th><th class="action-column" scope="col">操作</th></tr></thead>
               <tbody id="ports-body"></tbody>
             </table>
           </div>

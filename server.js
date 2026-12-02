@@ -174,15 +174,28 @@ function parseWindowsNetstat(output) {
   return [...services.values()].sort((a, b) => a.port - b.port || a.pid - b.pid);
 }
 
-async function scanPorts() {
+async function scanListeningPorts() {
   const output = process.platform === 'win32'
     ? await commandOutput('netstat', ['-ano', '-p', 'TCP'])
     : await commandOutput('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-FpcPtn']);
-  const listeningPorts = process.platform === 'win32' ? parseWindowsNetstat(output) : parseLsof(output);
-  const configs = loadConfigs();
-  const configMap = new Map(configs.map((item) => [String(item.port), item]));
+  return process.platform === 'win32' ? parseWindowsNetstat(output) : parseLsof(output);
+}
+
+let lastListeningPorts;
+let pendingScan;
+
+async function getListeningPorts(rescan) {
+  if (!rescan && lastListeningPorts) return lastListeningPorts;
+  pendingScan ??= scanListeningPorts()
+    .then((ports) => { lastListeningPorts = ports; return ports; })
+    .finally(() => { pendingScan = undefined; });
+  return pendingScan;
+}
+
+function mergeConfiguredServices(listeningPorts, configs) {
+  const configMap = new Map(configs.map((item) => [Number(item.port), item]));
   const liveServices = listeningPorts.map((item) => {
-    const config = configMap.get(String(item.port));
+    const config = configMap.get(item.port);
     return {
       ...item,
       serviceName: config?.name?.trim() || item.processName || '未知服务',
@@ -214,8 +227,7 @@ async function scanPorts() {
 }
 
 function validateConfig(payload) {
-  const port = Number(payload.port);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('端口必须是 1–65535 之间的整数。');
+  const port = validatePort(payload.port);
   const text = (value) => typeof value === 'string' ? value.trim() : '';
   return {
     port,
@@ -228,6 +240,30 @@ function validateConfig(payload) {
       restart: text(payload.scripts?.restart),
     },
   };
+}
+
+function validatePort(value) {
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('端口必须是 1–65535 之间的整数。');
+  return port;
+}
+
+function setCommonPorts(ports, common) {
+  const configs = loadConfigs();
+  const byPort = new Map();
+  for (const config of configs) {
+    const port = Number(config.port);
+    if (!byPort.has(port)) byPort.set(port, config);
+  }
+  const changed = ports.map((port) => {
+    const current = byPort.get(port) || { port, name: '', note: '', scripts: {} };
+    const { hidden, ...saved } = current;
+    return { ...saved, port, common: Boolean(common), scripts: current.scripts || {} };
+  });
+  const touched = new Set(ports);
+  const next = [...configs.filter((config) => !touched.has(Number(config.port))), ...changed];
+  saveConfigs(next.sort((a, b) => a.port - b.port));
+  return changed;
 }
 
 function runScript(script, context) {
@@ -257,7 +293,11 @@ const server = http.createServer(async (req, res) => {
       const [file, type] = STATIC.get(url.pathname);
       return respond(res, 200, fs.readFileSync(path.join(ROOT, file)), type);
     }
-    if (req.method === 'GET' && url.pathname === '/api/ports') return respond(res, 200, { ports: await scanPorts() });
+    if (req.method === 'GET' && url.pathname === '/api/ports') {
+      const listeningPorts = await getListeningPorts(url.searchParams.get('rescan') !== 'false');
+      const configs = loadConfigs();
+      return respond(res, 200, { ports: mergeConfiguredServices(listeningPorts, configs), configs });
+    }
     if (req.method === 'GET' && url.pathname === '/api/configs') return respond(res, 200, { configs: loadConfigs() });
     if (req.method === 'PUT' && url.pathname === '/api/configs') {
       const config = validateConfig(await readJson(req));
@@ -267,16 +307,16 @@ const server = http.createServer(async (req, res) => {
       saveConfigs(configs);
       return respond(res, 200, { config });
     }
+    if (req.method === 'PATCH' && url.pathname === '/api/configs/common') {
+      const { ports, common } = await readJson(req);
+      if (!Array.isArray(ports) || !ports.length) throw new Error('请至少选择一个端口。');
+      const uniquePorts = [...new Set(ports.map(validatePort))];
+      return respond(res, 200, { configs: setCommonPorts(uniquePorts, common) });
+    }
     if (req.method === 'PATCH' && url.pathname.match(/^\/api\/configs\/\d+\/common$/)) {
-      const port = Number(url.pathname.split('/')[3]);
+      const port = validatePort(url.pathname.split('/')[3]);
       const { common } = await readJson(req);
-      if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('无效端口。');
-      const configs = loadConfigs();
-      const current = configs.find((item) => Number(item.port) === port) || { port, name: '', note: '', scripts: {} };
-      const { hidden, ...saved } = current;
-      const config = { ...saved, port, common: Boolean(common), scripts: current.scripts || {} };
-      const next = [...configs.filter((item) => Number(item.port) !== port), config].sort((a, b) => a.port - b.port);
-      saveConfigs(next);
+      const [config] = setCommonPorts([port], common);
       return respond(res, 200, { config });
     }
     if (req.method === 'DELETE' && url.pathname.startsWith('/api/configs/')) {
