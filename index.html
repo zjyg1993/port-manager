@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
     <title>Port Manager · 本地端口管理</title>
     <link rel="stylesheet" href="/styles.css" />
@@ -22,16 +22,18 @@
       <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
       <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     </svg>
-    <div class="shell">
-      <header class="header">
+    <header class="header">
+      <div class="header-content">
         <div class="brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#icon-terminal"/></svg></span>Port Manager</div>
         <nav class="service-nav" aria-label="服务视图">
           <button id="show-common" class="nav-button active" type="button" aria-pressed="true" aria-controls="service-panel"><svg class="icon" aria-hidden="true"><use href="#icon-star"/></svg>常用服务</button>
           <button id="show-all" class="nav-button" type="button" aria-pressed="false" aria-controls="service-panel"><svg class="icon" aria-hidden="true"><use href="#icon-ports"/></svg>所有服务</button>
         </nav>
         <div id="scan-status" class="scan-status" data-state="idle" role="status"><span class="pulse" aria-hidden="true"></span><span id="last-scan">未扫描</span></div>
-      </header>
-      <main class="content">
+      </div>
+    </header>
+    <main>
+      <div class="masthead">
         <div class="workspace-heading">
           <div>
             <div class="workspace-path"><span>localhost</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron-right"/></svg><span id="current-view">常用服务</span></div>
@@ -39,6 +41,8 @@
           </div>
           <button id="refresh" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg><span id="refresh-label">刷新扫描</span></button>
         </div>
+      </div>
+      <div class="content">
         <section class="summary" aria-label="端口概览">
           <div class="metric">
             <svg class="icon metric-icon" aria-hidden="true"><use href="#icon-ports"/></svg>
@@ -72,8 +76,8 @@
         <section id="batch-bar" class="batch-bar" aria-label="批量操作" hidden>
           <span>已选择 <strong id="selected-count">0</strong> 个服务</span><button id="clear-selection" class="text-button" type="button">取消选择</button><button id="batch-common" class="button primary" type="button">添加到常用服务</button>
         </section>
-      </main>
-    </div>
+      </div>
+    </main>
 
     <dialog id="service-dialog" class="dialog" aria-labelledby="dialog-title">
       <form id="service-form" method="dialog">
