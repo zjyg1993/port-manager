@@ -2,6 +2,8 @@ const state = { ports: [], configs: [], filter: '', localOnly: false, view: 'com
 const $ = (selector) => document.querySelector(selector);
 const body = $('#ports-body');
 const toast = $('#toast');
+const batchActionButtons = document.querySelectorAll('[data-batch-action]');
+const actionNames = { start: '启动', stop: '停止', restart: '重启' };
 let actionPending = false;
 const actionDialog = $('#action-dialog');
 
@@ -18,11 +20,17 @@ async function request(url, options) {
   return data;
 }
 
-function notify(message, error = false) {
-  toast.textContent = message;
-  toast.className = `toast show${error ? ' error' : ''}`;
+function notify(message, error = false, { pending = false, details = false } = {}) {
   clearTimeout(notify.timer);
-  notify.timer = setTimeout(() => { toast.className = 'toast'; }, 3200);
+  toast.classList.add('show');
+  toast.classList.toggle('error', error);
+  toast.classList.toggle('pending', pending);
+  $('#view-result').hidden = !details;
+  $('#dismiss-toast').hidden = !details;
+  $('#toast-message').textContent = message;
+  if (!pending && !details) {
+    notify.timer = setTimeout(() => { toast.classList.remove('show'); }, 3200);
+  }
 }
 
 function visiblePorts() {
@@ -38,7 +46,15 @@ function renderSelection(visible) {
   const selectedCount = state.selectedPorts.size;
   $('#batch-bar').hidden = selectedCount === 0;
   $('#selected-count').textContent = selectedCount;
-  $('#batch-common').textContent = state.view === 'common' ? '移出常用服务' : '添加到常用服务';
+  const commonView = state.view === 'common';
+  const commonButton = $('#batch-common');
+  commonButton.textContent = commonView ? '移出常用服务' : '添加到常用服务';
+  commonButton.classList.toggle('primary', commonView);
+  commonButton.classList.toggle('danger', commonView);
+  for (const button of batchActionButtons) {
+    const action = button.dataset.batchAction;
+    button.disabled = actionPending || !visible.some((port) => state.selectedPorts.has(port.port) && port.scripts?.[action]);
+  }
   const selectAll = $('#select-all');
   selectAll.disabled = visible.length === 0;
   selectAll.checked = visible.length > 0 && visible.every((port) => state.selectedPorts.has(port.port));
@@ -112,7 +128,7 @@ function render() {
         <button type="button" class="icon-action" data-action="restart" aria-label="重启 ${name}" title="重启" ${scripts.restart && !actionPending ? '' : 'disabled'}>${icon('refresh')}<span class="mobile-only">重启</span></button>
         <button type="button" class="icon-action" data-config aria-label="${port.configured ? '编辑' : '添加'} ${name} 的配置" title="${port.configured ? '编辑配置' : '配置服务'}">${icon('settings')}<span class="mobile-only">配置</span></button>
       </div></td>`;
-    row.querySelectorAll('[data-action]').forEach((button) => button.addEventListener('click', () => runAction(port, button.dataset.action)));
+    row.querySelectorAll('[data-action]').forEach((button) => button.addEventListener('click', () => runActions([port], button.dataset.action)));
     row.querySelector('[data-config]').addEventListener('click', () => openConfig(port));
     return row;
   }));
@@ -201,17 +217,20 @@ function pause(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-async function refreshUntilServiceSettles(port, action) {
+async function refreshUntilServicesSettle(ports, action) {
+  await pendingRefresh;
   const expectedRunning = action !== 'stop';
+  let unsettled = new Set(ports);
   const deadline = Date.now() + 12000;
   do {
     if (await refresh()) {
-      const current = state.ports.find((item) => item.port === port);
-      if (Boolean(current?.running) === expectedRunning) return true;
+      const running = new Set(state.ports.filter((port) => port.running).map((port) => port.port));
+      unsettled = new Set(ports.filter((port) => running.has(port) !== expectedRunning));
+      if (!unsettled.size) break;
     }
     if (Date.now() < deadline) await pause(600);
   } while (Date.now() < deadline);
-  return false;
+  return unsettled;
 }
 
 function openConfig(port) {
@@ -265,6 +284,14 @@ async function deleteConfig() {
 
 async function updateCommon(ports, common) {
   const button = $('#batch-common');
+  if (!ports.length || button.disabled) return;
+  if (!common && !await confirmChange(
+    '移出常用服务',
+    `将所选的 ${ports.length} 个服务移出常用列表。你仍可在「所有服务」中查看它们。`,
+    '确认移出',
+    true,
+  )) return;
+
   button.disabled = true;
   try {
     await request('/api/configs/common', { method: 'PATCH', body: JSON.stringify({ ports, common }) });
@@ -306,53 +333,70 @@ function confirmChange(title, message, label, isDestructive) {
   });
 }
 
-async function runAction(port, action) {
+async function runActions(ports, action, batch = false) {
   if (actionPending) return;
-  const actionName = { start: '启动', stop: '停止', restart: '重启' }[action];
-  const message = `将执行“${port.serviceName}”（端口 ${port.port}）的${actionName}脚本。`;
-  if (!await confirmChange(`确认${actionName}服务`, message, `确认${actionName}`, action !== 'start')) return;
+  const actionName = actionNames[action];
+  const label = batch ? `批量${actionName}` : actionName;
+  const runnable = ports.filter((port) => port.scripts?.[action]);
+  if (!runnable.length) return;
+  const skipped = ports.length - runnable.length;
+  const { serviceName, port } = ports[0];
+  const service = `${serviceName} · 端口 ${port}`;
+  const message = batch
+    ? `将执行 ${runnable.length} 个服务的${actionName}脚本。${skipped ? `另有 ${skipped} 个服务缺少脚本，将跳过。` : ''}`
+    : `将执行“${serviceName}”（端口 ${port}）的${actionName}脚本。`;
+  if (!await confirmChange(`确认${label}服务`, message, `确认${label}`, action !== 'start')) return;
 
-  const feedback = $('#action-feedback');
-  const status = $('#action-status');
-  const viewResult = $('#view-result');
-  const service = `${port.serviceName} · 端口 ${port.port}`;
   actionPending = true;
-  viewResult.hidden = true;
-  feedback.hidden = false;
-  feedback.classList.remove('error');
-  status.textContent = `${service} · 正在执行${actionName}脚本…`;
-  status.focus();
+  const progressLabel = batch ? label : service;
+  notify(`${progressLabel} · 正在执行${actionName}脚本…`, false, { pending: true });
   render();
 
-  let title = `${actionName}失败`;
-  let output;
-  let succeeded = false;
-  let settled = false;
+  const results = [];
+  let unsettled = new Set();
   try {
-    const result = await request('/api/actions', { method: 'POST', body: JSON.stringify({ port: port.port, pid: port.pid, action }) });
-    output = result.output || '脚本没有输出。';
-    if (result.ok) {
-      succeeded = true;
-      title = `${actionName}脚本执行成功`;
-      status.textContent = `${service} · 正在重新扫描，确认服务状态…`;
-      settled = await refreshUntilServiceSettles(port.port, action);
+    for (const target of ports) {
+      if (!target.scripts?.[action]) {
+        results.push({ target, skipped: true, output: `未配置${actionName}脚本。` });
+        continue;
+      }
+      try {
+        const result = await request('/api/actions', { method: 'POST', body: JSON.stringify({ port: target.port, pid: target.pid, action }) });
+        results.push({ target, ok: result.ok, output: result.output || '脚本没有输出。' });
+      } catch (error) {
+        results.push({ target, ok: false, output: error.message });
+      }
     }
-  } catch (error) {
-    output = error.message;
+    const succeeded = results.filter((result) => result.ok);
+    if (succeeded.length) {
+      notify(`${progressLabel} · 正在重新扫描，确认服务状态…`, false, { pending: true });
+      unsettled = await refreshUntilServicesSettle(succeeded.map(({ target }) => target.port), action);
+    }
   } finally {
     actionPending = false;
     render();
   }
 
-  feedback.classList.toggle('error', !succeeded);
-  const pendingState = succeeded && !settled ? '，尚未确认服务状态' : '';
-  status.textContent = `${service} · ${title}${pendingState}`;
+  const failed = results.filter((result) => result.ok === false).length;
+  const pendingState = unsettled.size ? (batch ? `，${unsettled.size} 个服务状态待确认` : '，尚未确认服务状态') : '';
+  const title = batch ? `${label}结果` : failed ? `${actionName}失败` : `${actionName}脚本执行成功`;
+  const summary = batch
+    ? `成功 ${runnable.length - failed}，失败 ${failed}${skipped ? `，跳过 ${skipped}` : ''}${pendingState}`
+    : `${service}${pendingState}`;
   $('#result-title').textContent = title;
-  $('#result-note').textContent = `${service}${pendingState}`;
-  $('#result-output').textContent = output;
-  viewResult.hidden = false;
+  $('#result-note').textContent = summary;
+  $('#result-output').textContent = batch ? results.map(({ target, skipped, ok, output }) => {
+    const outcome = skipped ? '跳过' : ok ? '成功' : '失败';
+    const status = unsettled.has(target.port) ? '（服务状态待确认）' : '';
+    return `${target.serviceName} · 端口 ${target.port} · ${outcome}${status}\n${output}`;
+  }).join('\n\n') : results[0].output;
+  notify(batch ? `${title} · ${summary}` : `${service} · ${title}${pendingState}`, failed > 0, { details: true });
 }
 
+$('#dismiss-toast').addEventListener('click', () => {
+  toast.classList.remove('show');
+  if (toast.contains(document.activeElement)) $('#search').focus({ preventScroll: true });
+});
 $('#view-result').addEventListener('click', () => $('#result-dialog').showModal());
 $('#refresh').addEventListener('click', refresh);
 $('#retry-scan').addEventListener('click', () => {
@@ -399,6 +443,15 @@ $('#clear-selection').addEventListener('click', () => {
   $('#select-all').focus();
 });
 $('#batch-common').addEventListener('click', () => updateCommon([...state.selectedPorts], state.view === 'all'));
+for (const button of batchActionButtons) {
+  button.addEventListener('click', () => {
+    const selected = new Map();
+    for (const port of visiblePorts()) {
+      if (state.selectedPorts.has(port.port) && !selected.has(port.port)) selected.set(port.port, port);
+    }
+    runActions([...selected.values()], button.dataset.batchAction, true);
+  });
+}
 $('#search').addEventListener('input', (event) => { state.filter = event.target.value; render(); });
 $('#localhost-only').addEventListener('change', (event) => { state.localOnly = event.target.checked; render(); });
 $('#service-form').addEventListener('submit', saveConfig);

@@ -61,16 +61,19 @@
               <label class="switch-line"><input id="localhost-only" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>仅回环绑定</label>
             </div>
           </div>
-          <div id="action-feedback" class="action-feedback" hidden>
-            <p id="action-status" role="status" tabindex="-1"></p>
-            <button id="view-result" class="button" type="button" hidden>查看执行结果</button>
-          </div>
           <div id="scan-error" class="scan-error" hidden>
             <div role="alert"><strong id="scan-error-title"></strong><p id="scan-error-detail"></p></div>
             <button id="retry-scan" class="button" type="button">重新扫描</button>
           </div>
           <section id="batch-bar" class="batch-bar" aria-label="批量操作" hidden>
-            <span role="status">已选择 <strong id="selected-count">0</strong> 个服务</span><button id="clear-selection" class="text-button" type="button">取消选择</button><button id="batch-common" class="button primary" type="button">添加到常用服务</button>
+            <span role="status">已选择 <strong id="selected-count">0</strong> 个服务</span>
+            <button id="clear-selection" class="text-button" type="button">取消选择</button>
+            <div class="batch-actions">
+              <button class="button" type="button" data-batch-action="restart" disabled>批量重启</button>
+              <button class="button" type="button" data-batch-action="stop" disabled>批量停止</button>
+              <button class="button" type="button" data-batch-action="start" disabled>批量启动</button>
+              <button id="batch-common" class="button primary danger" type="button">移出常用服务</button>
+            </div>
           </section>
           <div id="table-wrap" class="table-wrap" role="region" aria-label="服务列表">
             <table role="table" aria-labelledby="list-title">
@@ -125,7 +128,11 @@
       <pre id="result-output" tabindex="0" aria-label="脚本输出"></pre>
       <div class="dialog-actions"><button class="button primary" type="button" data-result-close>完成</button></div>
     </dialog>
-    <div id="toast" class="toast" role="status"></div>
+    <div id="toast" class="toast">
+      <p id="toast-message" role="status" aria-atomic="true"></p>
+      <button id="view-result" class="button" type="button" hidden>查看执行结果</button>
+      <button id="dismiss-toast" class="icon-button" type="button" aria-label="关闭提示" hidden><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
+    </div>
     <script src="/app.js"></script>
   </body>
 </html>
