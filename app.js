@@ -83,12 +83,8 @@ function render() {
     $('#configured-count').textContent = state.ports.filter((item) => item.configured).length;
   }
   const commonView = state.view === 'common';
-  $('#show-common').classList.toggle('active', commonView);
   $('#show-common').setAttribute('aria-pressed', String(commonView));
-  $('#show-all').classList.toggle('active', !commonView);
   $('#show-all').setAttribute('aria-pressed', String(!commonView));
-  const viewTitle = commonView ? '常用服务' : '所有服务';
-  $('#list-title').textContent = viewTitle;
   const filtered = Boolean(state.filter.trim() || state.localOnly);
   $('#clear-search').hidden = $('#search').value === '';
   $('#scan-error').hidden = state.scanState !== 'error';
@@ -119,7 +115,10 @@ function render() {
         <a class="service-link" href="http://localhost:${port.port}" target="_blank" rel="noopener noreferrer" title="在新标签页打开 localhost:${port.port}"><span>${name}</span>${icon('arrow')}</a>
         ${port.note ? `<span class="service-note">${escapeHtml(port.note)}</span>` : ''}
       </td>
-      <td class="port-cell" role="cell"><span class="port-number">${port.port}</span>${portDetail ? `<span class="row-detail">${portDetail}</span>` : ''}</td>
+      <td class="port-cell" role="cell">
+        <span class="port-number">${port.port}</span>
+        ${portDetail ? `<span class="row-detail">${portDetail}</span>` : ''}
+      </td>
       <td class="process-cell" role="cell"><span class="process">${escapeHtml(port.processName)}</span>${port.pid ? `<span class="row-detail pid">PID ${port.pid}</span>` : ''}</td>
       <td class="status-cell" role="cell"><span class="status ${port.running ? 'running' : 'stopped'}"><i aria-hidden="true"></i>${port.running ? '运行中' : '未运行'}</span></td>
       <td class="action-column" role="cell"><div class="actions">
@@ -137,6 +136,7 @@ function render() {
     (control && !control.disabled ? control : $('#search')).focus();
   }
   $('#empty').hidden = !state.hasScanned || visible.length !== 0;
+  $('#table-wrap').hidden = visible.length === 0;
   $('#empty-message').textContent = filtered
     ? '当前筛选下没有服务'
     : commonView ? '暂无常用服务' : '暂无服务';
