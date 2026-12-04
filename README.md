@@ -4,6 +4,12 @@
 
 ## 启动
 
+在 macOS 或 Linux 上，在项目目录运行 `./start.sh` 即可后台启动。脚本优先使用 macOS 上 ChatGPT 客户端内置的 Node.js 18 或以上版本，其次使用项目 `.runtime/node/` 中已下载的版本。首次下载优先走清华大学开源软件镜像站，失败后回退到 Node.js 官方源。
+
+自动下载适用于 macOS 和使用 glibc 的 Linux（x64、ARM64）。脚本下载 Node.js 24.23.0 LTS，核对官方 SHA-256 后将可执行文件缓存到 `.runtime/node/`。下次启动可直接复用缓存。
+
+已有兼容 Node.js 的机器也可使用当前环境的 Node.js 在前台启动：
+
 ```bash
 cd /path/to/localhost-port-manager
 npm start
