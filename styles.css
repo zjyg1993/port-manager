@@ -115,6 +115,7 @@ button:disabled { cursor: default; opacity: .5; }
   position: relative;
   isolation: isolate;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
@@ -186,7 +187,11 @@ button:disabled { cursor: default; opacity: .5; }
 .button.primary:hover:not(:disabled) { background: color-mix(in oklch, var(--primary) 88%, var(--card)); }
 .button.primary.danger { background: var(--destructive); color: var(--destructive-foreground); }
 .button.primary.danger:hover:not(:disabled) { background: color-mix(in oklch, var(--destructive) 88%, var(--card)); }
-#refresh { --primary: var(--signal); --primary-foreground: var(--signal-ink); --ring: var(--signal-cyan); min-width: 106px; min-height: 42px; flex: none; box-shadow: 0 0 22px color-mix(in srgb, var(--signal) 24%, transparent); }
+.workspace-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-inline-start: auto; }
+.workspace-actions .button { --ring: var(--signal-cyan); min-width: 106px; min-height: 42px; }
+#add-service { border-color: var(--console-line); background: var(--console); color: var(--console-text); }
+#add-service:hover { border-color: var(--console-muted); background: color-mix(in srgb, var(--console) 88%, var(--signal-cyan)); }
+#refresh { --primary: var(--signal); --primary-foreground: var(--signal-ink); box-shadow: 0 0 22px color-mix(in srgb, var(--signal) 24%, transparent); }
 
 .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block-start: 1px solid var(--console-line); background: color-mix(in srgb, var(--console) 88%, var(--signal-cyan)); }
 .metric { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; padding: 14px 28px; }
@@ -330,7 +335,7 @@ tbody tr:last-child td:last-child { border-end-end-radius: calc(var(--radius-lg)
   .overview { margin-block-end: 16px; }
   .workspace-heading { min-height: 132px; padding: 16px; }
   .scan-visual { inset-inline-end: -88px; width: 280px; opacity: .75; }
-  #refresh { min-height: var(--control-height); }
+  .workspace-actions .button { min-height: var(--control-height); }
   .metric { padding: 10px 12px; }
   .metric dt { font-size: .75rem; }
   .metric dd { font-size: 1.5rem; }

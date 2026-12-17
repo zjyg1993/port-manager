@@ -16,6 +16,7 @@
       <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M4 7h2m4 0h10M4 17h10m4 0h2"/><circle cx="8" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></symbol>
       <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></symbol>
       <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6m2-13v7h-7"/></symbol>
+      <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
       <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></symbol>
       <symbol id="icon-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7V5Z"/></symbol>
       <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
@@ -41,7 +42,10 @@
             <h1 id="page-title" class="page-heading">端口管理</h1>
             <div id="scan-status" class="scan-status" data-state="idle" role="status"><span class="pulse" aria-hidden="true"></span><span id="last-scan">未扫描</span></div>
           </div>
-          <button id="refresh" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg><span id="refresh-label">刷新扫描</span></button>
+          <div class="workspace-actions">
+            <button id="add-service" class="button" type="button" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>添加服务</button>
+            <button id="refresh" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg><span id="refresh-label">刷新扫描</span></button>
+          </div>
         </header>
         <div class="summary" role="group" aria-label="端口概览">
           <div class="metric">
@@ -109,7 +113,7 @@
 
     <dialog id="service-dialog" class="dialog sheet" aria-labelledby="dialog-title">
       <form id="service-form" method="dialog">
-        <div class="dialog-heading"><div><h2 id="dialog-title">配置服务</h2><p>保存后可使用启动、停止和重启操作。</p></div><button class="icon-button" type="button" data-close aria-label="关闭配置"><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg></button></div>
+        <div class="dialog-heading"><div><h2 id="dialog-title">配置服务</h2><p id="dialog-description">保存后可使用启动、停止和重启操作。</p></div><button class="icon-button" type="button" data-close aria-label="关闭服务表单"><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg></button></div>
         <div class="field-group">
           <div class="field-row">
             <label class="field">端口<input id="form-port" name="port" inputmode="numeric" required /></label>
@@ -127,7 +131,7 @@
           </fieldset>
         </div>
         <p id="form-error" class="form-error" role="alert" hidden></p>
-        <div class="dialog-actions"><button id="delete-config" class="button danger-text" type="button" hidden>移除配置</button><button class="button" type="button" data-close>取消</button><button class="button primary" type="submit">保存配置</button></div>
+        <div class="dialog-actions"><button id="delete-config" class="button danger-text" type="button" hidden>移除配置</button><button class="button" type="button" data-close>取消</button><button id="save-config" class="button primary" type="submit">保存配置</button></div>
       </form>
     </dialog>
     <dialog id="action-dialog" class="dialog confirmation-dialog" role="alertdialog" aria-labelledby="action-title" aria-describedby="action-message">

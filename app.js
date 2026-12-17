@@ -142,7 +142,7 @@ function render() {
     : commonView ? '暂无常用服务' : '暂无服务';
   $('#empty-detail').textContent = filtered
     ? '可以换个关键词，或清除全部筛选。'
-    : commonView ? '在所有服务中勾选条目，即可添加到常用。' : '启动本机服务后，刷新扫描即可更新列表。';
+    : commonView ? '点击「添加服务」，或从「所有服务」中选择已有服务。' : '启动本机服务后，刷新扫描即可更新列表。';
   $('#clear-filters').hidden = !filtered && !commonView;
   $('#clear-filters').textContent = filtered ? '清除筛选' : '查看所有服务';
 }
@@ -234,11 +234,14 @@ async function refreshUntilServicesSettle(ports, action) {
 }
 
 function openConfig(port) {
-  const existing = state.configs.find((item) => Number(item.port) === port.port) || {};
-  $('#dialog-title').textContent = `${port.port} · 配置服务`;
-  $('#form-port').value = port.port;
-  $('#form-port').readOnly = true;
-  $('#form-name').value = existing.name || port.processName || '';
+  const adding = !port;
+  const existing = state.configs.find((item) => Number(item.port) === port?.port) || {};
+  $('#dialog-title').textContent = adding ? '添加服务' : `${port.port} · 配置服务`;
+  $('#dialog-description').textContent = adding ? '保存后会加入常用服务。' : '保存后可使用启动、停止和重启操作。';
+  $('#save-config').textContent = adding ? '添加服务' : '保存配置';
+  $('#form-port').value = port?.port ?? '';
+  $('#form-port').readOnly = !adding;
+  $('#form-name').value = existing.name || port?.processName || '';
   $('#form-note').value = existing.note || '';
   $('#form-start').value = existing.scripts?.start || '';
   $('#form-stop').value = existing.scripts?.stop || '';
@@ -246,22 +249,41 @@ function openConfig(port) {
   $('#delete-config').hidden = !existing.port;
   $('#form-error').hidden = true;
   $('#service-dialog').showModal();
+  if (adding) $('#form-port').focus();
 }
 
 async function saveConfig(event) {
   event.preventDefault();
+  const button = $('#save-config');
+  if (button.disabled) return;
   $('#form-error').hidden = true;
+  const port = Number($('#form-port').value);
+  const adding = !$('#form-port').readOnly;
   const payload = {
-    port: Number($('#form-port').value), name: $('#form-name').value, note: $('#form-note').value,
-    common: Boolean(state.configs.find((item) => Number(item.port) === Number($('#form-port').value))?.common),
+    port, name: $('#form-name').value, note: $('#form-note').value,
+    common: adding || Boolean(state.configs.find((item) => Number(item.port) === port)?.common),
     scripts: { start: $('#form-start').value, stop: $('#form-stop').value, restart: $('#form-restart').value },
   };
+  button.disabled = true;
   try {
-    await request('/api/configs', { method: 'PUT', body: JSON.stringify(payload) });
-    $('#service-dialog').close();
-    notify('服务配置已保存。');
-    await reloadConfigs();
-  } catch (error) { showFormError(error.message); }
+    await request('/api/configs', { method: adding ? 'POST' : 'PUT', body: JSON.stringify(payload) });
+  } catch (error) {
+    showFormError(error.message);
+    return;
+  } finally {
+    button.disabled = false;
+  }
+  $('#service-dialog').close();
+  if (adding) {
+    state.view = 'common';
+    state.filter = '';
+    state.localOnly = false;
+    state.selectedPorts.clear();
+    $('#search').value = '';
+    $('#localhost-only').checked = false;
+  }
+  notify(adding ? '已添加到常用服务。' : '服务配置已保存。');
+  await reloadConfigs();
 }
 
 function showFormError(message) {
@@ -398,6 +420,7 @@ $('#dismiss-toast').addEventListener('click', () => {
   if (toast.contains(document.activeElement)) $('#search').focus({ preventScroll: true });
 });
 $('#view-result').addEventListener('click', () => $('#result-dialog').showModal());
+$('#add-service').addEventListener('click', () => openConfig());
 $('#refresh').addEventListener('click', refresh);
 $('#retry-scan').addEventListener('click', () => {
   $('#list-title').focus({ preventScroll: true });
@@ -455,7 +478,14 @@ for (const button of batchActionButtons) {
 $('#search').addEventListener('input', (event) => { state.filter = event.target.value; render(); });
 $('#localhost-only').addEventListener('change', (event) => { state.localOnly = event.target.checked; render(); });
 $('#service-form').addEventListener('submit', saveConfig);
-$('#delete-config').addEventListener('click', deleteConfig);
-document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => $('#service-dialog').close()));
+$('#delete-config').addEventListener('click', () => {
+  if (!$('#save-config').disabled) deleteConfig();
+});
+$('#service-dialog').addEventListener('cancel', (event) => {
+  if ($('#save-config').disabled) event.preventDefault();
+});
+document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => {
+  if (!$('#save-config').disabled) $('#service-dialog').close();
+}));
 document.querySelectorAll('[data-result-close]').forEach((button) => button.addEventListener('click', () => $('#result-dialog').close()));
 refresh();

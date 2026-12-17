@@ -299,13 +299,23 @@ const server = http.createServer(async (req, res) => {
       return respond(res, 200, { ports: mergeConfiguredServices(listeningPorts, configs), configs });
     }
     if (req.method === 'GET' && url.pathname === '/api/configs') return respond(res, 200, { configs: loadConfigs() });
-    if (req.method === 'PUT' && url.pathname === '/api/configs') {
+    if ((req.method === 'POST' || req.method === 'PUT') && url.pathname === '/api/configs') {
+      const adding = req.method === 'POST';
       const config = validateConfig(await readJson(req));
-      const configs = loadConfigs().filter((item) => Number(item.port) !== config.port);
+      const storedConfigs = loadConfigs();
+      const existing = adding && storedConfigs.find((item) => Number(item.port) === config.port);
+      if (existing) {
+        const error = existing.common
+          ? `端口 ${config.port} 已在常用服务中。`
+          : `端口 ${config.port} 已有配置，可在「所有服务」中勾选并添加到常用服务。`;
+        return respond(res, 409, { error });
+      }
+      if (adding) config.common = true;
+      const configs = storedConfigs.filter((item) => Number(item.port) !== config.port);
       configs.push(config);
       configs.sort((a, b) => a.port - b.port);
       saveConfigs(configs);
-      return respond(res, 200, { config });
+      return respond(res, adding ? 201 : 200, { config });
     }
     if (req.method === 'PATCH' && url.pathname === '/api/configs/common') {
       const { ports, common } = await readJson(req);
